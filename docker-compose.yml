@@ -1,0 +1,163 @@
+name: microservice-final-dev
+
+services:
+  # PostgreSQL para User Service
+  postgres-user-dev:
+    image: postgres:15-alpine
+    container_name: postgres-user-dev
+    environment:
+      POSTGRES_DB: userdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=en_US.UTF-8"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-user-dev-data:/var/lib/postgresql/data
+    networks:
+      - microservice-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d userdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # User Service
+  user-service-dev:
+    image: user-service-dev:1.0
+    build:
+      context: ./m6-sbp-c05-micro-user-service
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres-user-dev:5432/userdb
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD=postgres
+    depends_on:
+      postgres-user-dev:
+        condition: service_healthy
+    networks:
+      - microservice-network
+    restart: unless-stopped
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -f http://localhost:8080/actuator/health || exit 1" ]
+      interval: 15s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+
+  # PostgreSQL para Product Service
+  postgres-product-dev:
+
+    image: postgres:15-alpine
+    container_name: postgres-product-dev
+    environment:
+      POSTGRES_DB: productdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=en_US.UTF-8"
+    ports:
+      - "5433:5432"  # Puerto externo 5433, interno 5432
+    volumes:
+      - postgres-product-dev-data:/var/lib/postgresql/data
+    networks:
+      - microservice-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d productdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Product Service
+  product-service-dev:
+    image: product-service-dev:1.0
+    build:
+      context: ./m6-sbp-c05-micro-product-service
+      dockerfile: Dockerfile
+    ports:
+      - "8081:8080"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres-product-dev:5432/productdb
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD=postgres
+      - USER_SERVICE_URL=http://user-service-dev:8080
+    depends_on:
+      postgres-product-dev:
+        condition: service_healthy
+      user-service-dev:
+        condition: service_healthy
+    networks:
+      - microservice-network
+    restart: unless-stopped
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -f http://localhost:8080/actuator/health || exit 1" ]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  # PostgreSQL para Order Service
+  postgres-order-dev:
+    image: postgres:15-alpine
+    container_name: postgres-order-dev
+    environment:
+      POSTGRES_DB: orderdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=en_US.UTF-8"
+    ports:
+      - "5434:5432"  # Puerto externo 5434, interno 5432
+    volumes:
+      - postgres-order-dev-data:/var/lib/postgresql/data
+    networks:
+      - microservice-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d orderdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+ # order Service
+  order-service-dev:
+    image: order-service-dev:1.0
+    build:
+      context: ./m6-sbp-c05-micro-order-service
+      dockerfile: Dockerfile
+    ports:
+      - "8082:8080"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres-order-dev:5432/orderdb
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD=postgres
+      - USER_SERVICE_URL=http://user-service-dev:8080
+      - PRODUCT_SERVICE_URL=http://product-service-dev:8080
+    depends_on:
+      postgres-order-dev:
+        condition: service_healthy
+      user-service-dev:
+        condition: service_healthy
+      product-service-dev:
+        condition: service_healthy
+    networks:
+      - microservice-network
+    restart: unless-stopped
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -f http://localhost:8080/actuator/health || exit 1" ]
+      interval: 10s
+      timeout: 10s
+      retries: 40
+
+networks:
+  microservice-network:
+    driver: bridge
+
+volumes:
+  postgres-user-dev-data:
+    driver: local
+  postgres-product-dev-data:
+    driver: local
+  postgres-order-dev-data:
+    driver: local
